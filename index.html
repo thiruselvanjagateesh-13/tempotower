@@ -11,7 +11,104 @@
 <body>
   <main class="game-shell">
     <canvas id="game" width="960" height="640" aria-label="Tempo Tower game canvas"></canvas>
-    <div class="loading" id="loading">TEMPO TOWER <span>INITIALIZING</span></div>
+    <div class="hud" id="hud" hidden>
+      <div class="hud-top">
+        <div class="brand-mark">TT<span> / G0372</span></div>
+        <div class="hud-stats">
+          <span id="level-label">LEVEL 01</span>
+          <span class="beat-stat"><i class="beat-dot"></i><b id="bpm-label">108</b> BPM</span>
+          <span id="timer-label">00:00</span>
+          <span id="score-label">000000</span>
+          <span id="lives-label">♥ ♥ ♥</span>
+        </div>
+        <button class="icon-button" data-action="pause" aria-label="Pause game">Ⅱ</button>
+      </div>
+      <div class="progress-track"><div id="progress-fill"></div></div>
+      <div class="hud-bottom"><span id="status-label">FIND THE NEXT PLATFORM</span><span>ESC <i>PAUSE</i></span></div>
+      <div class="touch-controls" id="touch-controls">
+        <div class="touch-move">
+          <button data-control="left" aria-label="Move left">‹</button>
+          <button data-control="right" aria-label="Move right">›</button>
+        </div>
+        <div class="touch-actions">
+          <button data-control="interact" id="interact-button" aria-label="Activate switch" hidden>ACT</button>
+          <button data-control="jump" aria-label="Jump">JUMP</button>
+        </div>
+      </div>
+    </div>
+    <section class="screen menu-screen" id="menu-screen">
+      <div class="menu-copy">
+        <div class="eyebrow"><span></span> A RHYTHM PLATFORMER</div>
+        <h1>TEMPO<br><em>TOWER</em></h1>
+        <p class="tagline">Climb the tower.<br>Find the beat.</p>
+        <div class="menu-actions">
+          <button class="primary-button" data-action="start" data-level="0">START CLIMB <span>↗</span></button>
+          <button class="text-button" data-action="instructions">HOW TO PLAY <span>→</span></button>
+        </div>
+        <div class="level-picker">
+          <span class="eyebrow">CHOOSE YOUR ASCENT</span>
+          <div class="level-options">
+            <button class="level-card selected" data-action="select-level" data-level="0">
+              <span class="level-number">01</span><span>RHYTHM STARTER</span><i>108 BPM · 3 LIVES</i>
+            </button>
+            <button class="level-card" data-action="select-level" data-level="1">
+              <span class="level-number">02</span><span>TEMPO CHALLENGE</span><i>132–168 BPM · 2 LIVES</i>
+            </button>
+          </div>
+        </div>
+        <div class="sound-settings">
+          <button class="sound-toggle" data-action="sound">SOUND <b id="sound-state">ON</b><span>◖))</span></button>
+          <label class="volume-control" aria-label="Music volume"><span>VOL</span><input id="volume" type="range" min="0" max="100" value="35"><output id="volume-value">35%</output></label>
+        </div>
+      </div>
+      <div class="menu-art" aria-hidden="true">
+        <div class="tower-halo"></div>
+        <div class="tower">
+          <i class="tower-window window-one"></i><i class="tower-window window-two"></i>
+          <i class="tower-window window-three"></i><i class="tower-window window-four"></i>
+          <i class="tower-window window-five"></i><i class="tower-window window-six"></i>
+          <i class="tower-cap"></i>
+        </div>
+        <div class="art-platform platform-one"></div><div class="art-platform platform-two"></div>
+        <div class="art-platform platform-three"></div><div class="art-player"></div>
+        <div class="art-label">EST. 04:44 <span>▲</span></div>
+        <div class="art-beat beat-one"></div><div class="art-beat beat-two"></div>
+        <div class="art-beat beat-three"></div>
+      </div>
+      <div class="menu-footer"><span>G0372 <i> / </i> BUILD YOUR MOMENTUM</span><span>ARROWS / A D TO MOVE <i>·</i> SPACE TO JUMP</span></div>
+    </section>
+    <section class="screen dialog-screen" id="instructions-screen" hidden>
+      <div class="dialog-card">
+        <button class="close-button" data-action="menu" aria-label="Close">×</button>
+        <div class="eyebrow">THE CLIMB</div><h2>Read the beat.<br><em>Make your move.</em></h2>
+        <div class="instruction-grid">
+          <p><b>01 / MOVE</b><span>← → or A / D to line up with the next platform.</span></p>
+          <p><b>02 / JUMP</b><span>Press SPACE just before a beat for a stronger jump and bonus points.</span></p>
+          <p><b>03 / SWITCH</b><span>On level 2, stand by a glowing switch and press E to change the tower's rhythm.</span></p>
+          <p><b>04 / SURVIVE</b><span>Land on checkpoints. Fall too often and the climb is over.</span></p>
+        </div>
+        <button class="primary-button" data-action="menu">GOT IT <span>↗</span></button>
+      </div>
+    </section>
+    <section class="screen dialog-screen" id="pause-screen" hidden>
+      <div class="dialog-card compact">
+        <div class="eyebrow">TAKE A BREATH</div><h2>PAUSED<span class="period">.</span></h2>
+        <p class="dialog-note">The beat is waiting for you.</p>
+        <button class="primary-button" data-action="resume">RESUME <span>↗</span></button>
+        <button class="text-button" data-action="restart">RESTART CLIMB <span>→</span></button>
+        <button class="text-button" data-action="menu">BACK TO MENU <span>→</span></button>
+      </div>
+    </section>
+    <section class="screen dialog-screen" id="result-screen" hidden>
+      <div class="dialog-card compact">
+        <div class="eyebrow" id="result-eyebrow">THE TOWER</div><h2 id="result-title">CLIMB COMPLETE<span class="period">.</span></h2>
+        <p class="dialog-note" id="result-note"></p>
+        <div class="result-stats"><span>FINAL SCORE <b id="result-score">000000</b></span><span>TIME <b id="result-time">00:00</b></span></div>
+        <button class="primary-button" id="result-primary" data-action="next">NEXT ASCENT <span>↗</span></button>
+        <button class="text-button" data-action="restart">PLAY AGAIN <span>→</span></button>
+        <button class="text-button" data-action="menu">BACK TO MENU <span>→</span></button>
+      </div>
+    </section>
   </main>
   <script src="script.js"></script>
 </body>
