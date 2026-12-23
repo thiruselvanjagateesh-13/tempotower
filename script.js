@@ -8,6 +8,13 @@
   const W = canvas.width;
   const H = canvas.height;
   const TAU = Math.PI * 2;
+  const MOVE_SPEED = 300;
+  const GROUND_ACCELERATION = 2200;
+  const AIR_ACCELERATION = 1350;
+  const GROUND_FRICTION = 2800;
+  const JUMP_BUFFER_TIME = .12;
+  const COYOTE_TIME = .12;
+  const MAX_FALL_SPEED = 950;
   const LEVELS = [
     {
       name: "RHYTHM STARTER",
@@ -192,6 +199,7 @@
 
   function showMenu() {
     state = "menu";
+    releaseJump();
     setScreen("menu-screen");
     held.clear();
     touchHeld.clear();
@@ -241,7 +249,11 @@
     goalPulse = 0;
     state = "playing";
     const start = platforms[0];
-    player = { x: start.x, y: start.y - 34, width: 25, height: 34, vx: 0, vy: 0, grounded: true, platform: 0, facing: 1, jumpAge: 0 };
+    player = {
+      x: start.x, y: start.y - 34, width: 25, height: 34, vx: 0, vy: 0,
+      grounded: true, platform: 0, facing: 1, jumpAge: 0, jumpBuffer: 0,
+      coyoteTime: COYOTE_TIME, jumpHeld: false
+    };
     setScreen("hud");
     updateHud();
     try {
@@ -269,15 +281,30 @@
     return (gameTime * getBpm() / 60) % 1;
   }
 
-  function tryJump() {
-    if (state !== "playing" || !player || !player.grounded) return;
+  function requestJump() {
+    if (state !== "playing" || !player) return;
+    player.jumpBuffer = JUMP_BUFFER_TIME;
+    player.jumpHeld = true;
+    performBufferedJump();
+  }
+
+  function releaseJump() {
+    if (!player || !player.jumpHeld) return;
+    player.jumpHeld = false;
+    if (player.vy < 0 && player.jumpAge > .08) player.vy *= .95;
+  }
+
+  function performBufferedJump() {
+    if (!player || player.jumpBuffer <= 0 || (!player.grounded && player.coyoteTime <= 0)) return false;
     const phase = beatPhase();
     const distance = Math.min(phase, 1 - phase);
     const perfect = distance < .115;
-    player.vy = perfect ? -735 : -680;
+    player.vy = perfect ? -790 : -735;
     player.grounded = false;
     player.platform = -1;
     player.jumpAge = 0;
+    player.jumpBuffer = 0;
+    player.coyoteTime = 0;
     combo = perfect ? combo + 1 : 0;
     if (perfect) {
       score += 180 + Math.min(combo, 8) * 20;
@@ -288,6 +315,7 @@
       audio.effect(320, .11, "sine", .07);
     }
     updateHud();
+    return true;
   }
 
   function tryInteract() {
@@ -341,14 +369,31 @@
       }
     }
 
+    if (player.grounded && player.platform >= 0) {
+      const platform = platforms[player.platform];
+      if (platform) player.x += platform.x - platform.previousX;
+    }
+    if (player.grounded) player.coyoteTime = COYOTE_TIME;
+    else player.coyoteTime = Math.max(0, player.coyoteTime - dt);
+    player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+    performBufferedJump();
+
     const direction = getMoveDirection();
-    player.vx = direction * 300;
     if (direction) player.facing = direction;
     const oldFoot = player.y + player.height;
+    const horizontalTarget = direction * MOVE_SPEED;
+    const horizontalAcceleration = direction
+      ? (player.grounded ? GROUND_ACCELERATION : AIR_ACCELERATION)
+      : (player.grounded ? GROUND_FRICTION : AIR_ACCELERATION * .5);
+    const horizontalDelta = horizontalTarget - player.vx;
+    player.vx += Math.sign(horizontalDelta) * Math.min(Math.abs(horizontalDelta), horizontalAcceleration * dt);
     player.x += player.vx * dt;
     player.x = Math.max(player.width / 2 + 8, Math.min(W - player.width / 2 - 8, player.x));
     player.jumpAge += dt;
-    player.vy += 1500 * dt;
+    const gravity = player.vy < 0
+      ? (player.jumpHeld ? 1150 : 1550)
+      : 2050;
+    player.vy = Math.min(MAX_FALL_SPEED, player.vy + gravity * dt);
     player.y += player.vy * dt;
     player.grounded = false;
 
@@ -377,6 +422,10 @@
           break;
         }
       }
+    }
+    if (player.grounded) {
+      player.coyoteTime = COYOTE_TIME;
+      performBufferedJump();
     }
 
     const nearSwitch = currentLevel === 1 && player.grounded &&
@@ -412,12 +461,16 @@
     player.vy = 0;
     player.grounded = true;
     player.platform = checkpointIndex;
+    player.jumpHeld = false;
+    player.jumpBuffer = 0;
+    player.coyoteTime = COYOTE_TIME;
     cameraY = Math.max(0, Math.min(LEVELS[currentLevel].worldHeight - H, player.y - H * .57));
     setNotice(`FALL! ${lives} ${lives === 1 ? "LIFE" : "LIVES"} LEFT`);
   }
 
   function finishLevel(won) {
     state = won ? "victory" : "gameover";
+    releaseJump();
     held.clear();
     touchHeld.clear();
     audio.setEnabled(audio.enabled);
@@ -719,6 +772,7 @@
   function pause() {
     if (state !== "playing") return;
     state = "paused";
+    releaseJump();
     held.clear(); touchHeld.clear();
     setScreen("pause-screen");
   }
@@ -779,7 +833,7 @@
       return;
     }
     if ([" ", "ArrowUp", "w"].includes(key)) {
-      if (!event.repeat) tryJump();
+      if (!event.repeat) requestJump();
       return;
     }
     if (key === "e" || key === "Enter") {
@@ -790,10 +844,12 @@
   });
   document.addEventListener("keyup", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if ([" ", "ArrowUp", "w"].includes(key)) releaseJump();
     held.delete(key);
   });
   window.addEventListener("blur", () => {
     held.clear(); touchHeld.clear();
+    releaseJump();
     if (state === "playing") pause();
   });
 
@@ -802,13 +858,14 @@
     const release = (event) => {
       event.preventDefault();
       touchHeld.delete(control);
+      if (control === "jump") releaseJump();
       if (control === "jump" || control === "interact") button.classList.remove("pressed");
     };
     button.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       if (control === "left" || control === "right") touchHeld.add(control);
-      if (control === "jump") tryJump();
+      if (control === "jump") requestJump();
       if (control === "interact") tryInteract();
       button.classList.add("pressed");
     });
