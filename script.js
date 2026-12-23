@@ -61,7 +61,6 @@
   let notice = "";
   let noticeUntil = 0;
   let goalPulse = 0;
-  let audioUnavailable = false;
 
   class SynthAudio {
     constructor() {
@@ -103,6 +102,13 @@
 
     setTempo(bpm) {
       this.bpm = bpm;
+    }
+
+    resync(gameBeat, beatFraction) {
+      if (!this.context) return;
+      this.beat = gameBeat;
+      const delay = Math.max(.05, (1 - beatFraction) * 60 / this.bpm);
+      this.nextBeatAt = this.context.currentTime + delay;
     }
 
     schedule() {
@@ -244,9 +250,8 @@
       audio.nextBeatAt = audio.context.currentTime + .05;
       audio.setEnabled(audio.enabled);
     } catch (error) {
-      audioUnavailable = true;
-      setNotice("AUDIO UNAVAILABLE · GAMEPLAY UNAFFECTED", 3);
-      $("#status-label").textContent = error instanceof Error ? error.message : "AUDIO UNAVAILABLE";
+      const reason = error instanceof Error ? error.message : "AUDIO UNAVAILABLE";
+      setNotice(`AUDIO UNAVAILABLE · ${reason}`, 4);
     }
     lastTime = performance.now();
   }
@@ -269,7 +274,7 @@
     const phase = beatPhase();
     const distance = Math.min(phase, 1 - phase);
     const perfect = distance < .115;
-    player.vy = perfect ? -710 : -650;
+    player.vy = perfect ? -735 : -680;
     player.grounded = false;
     player.platform = -1;
     player.jumpAge = 0;
@@ -343,7 +348,7 @@
     player.x += player.vx * dt;
     player.x = Math.max(player.width / 2 + 8, Math.min(W - player.width / 2 - 8, player.x));
     player.jumpAge += dt;
-    player.vy += 1550 * dt;
+    player.vy += 1500 * dt;
     player.y += player.vy * dt;
     player.grounded = false;
 
@@ -434,7 +439,7 @@
   }
 
   function formatTime(seconds) {
-    const total = Math.floor(seconds);
+    const total = Math.max(0, Math.floor(seconds));
     return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
   }
 
@@ -704,7 +709,7 @@
   }
 
   function frame(now) {
-    const dt = Math.min(.034, (now - lastTime) / 1000);
+    const dt = Math.max(0, Math.min(.034, (now - lastTime) / 1000));
     lastTime = now;
     update(dt);
     draw();
@@ -721,6 +726,7 @@
   function resume() {
     if (state !== "paused") return;
     state = "playing";
+    audio.resync(Math.floor(gameTime * getBpm() / 60), beatPhase());
     setScreen("hud");
     lastTime = performance.now();
   }
@@ -741,8 +747,8 @@
       audio.setEnabled(!audio.enabled);
       updateSoundLabel();
       if (audio.enabled) audio.unlock().catch((error) => {
-        audioUnavailable = true;
-        setNotice(error instanceof Error ? error.message : "AUDIO UNAVAILABLE");
+        const reason = error instanceof Error ? error.message : "AUDIO UNAVAILABLE";
+        setNotice(`AUDIO UNAVAILABLE · ${reason}`);
       });
     }
     if (action === "menu") showMenu();
