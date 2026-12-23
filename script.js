@@ -49,6 +49,7 @@
   const particles = [];
   let selectedLevel = 0;
   let currentLevel = 0;
+  let activeTempo = 0;
   let state = "menu";
   let gameTime = 0;
   let score = 0;
@@ -248,6 +249,7 @@
     beatNumber = -1;
     goalPulse = 0;
     state = "playing";
+    activeTempo = 0;
     const start = platforms[0];
     player = {
       x: start.x, y: start.y - 34, width: 25, height: 34, vx: 0, vy: 0,
@@ -258,8 +260,11 @@
     updateHud();
     try {
       await audio.unlock();
-      audio.beat = 0;
-      audio.nextBeatAt = audio.context.currentTime + .05;
+      const tempo = getBpm();
+      const beatPosition = gameTime * tempo / 60;
+      audio.setTempo(tempo);
+      audio.resync(Math.floor(beatPosition), beatPosition % 1);
+      activeTempo = tempo;
       audio.setEnabled(audio.enabled);
     } catch (error) {
       const reason = error instanceof Error ? error.message : "AUDIO UNAVAILABLE";
@@ -344,7 +349,12 @@
     gameTime += dt;
     goalPulse += dt;
     const bpm = getBpm();
-    audio.setTempo(bpm);
+    if (bpm !== activeTempo) {
+      const beatPosition = gameTime * bpm / 60;
+      audio.setTempo(bpm);
+      audio.resync(Math.floor(beatPosition), beatPosition % 1);
+      activeTempo = bpm;
+    }
     const beat = Math.floor(gameTime * bpm / 60);
     if (beat !== beatNumber) {
       beatNumber = beat;
@@ -369,6 +379,8 @@
       }
     }
 
+    const oldX = player.x;
+    const oldFoot = player.y + player.height;
     if (player.grounded && player.platform >= 0) {
       const platform = platforms[player.platform];
       if (platform) player.x += platform.x - platform.previousX;
@@ -380,7 +392,6 @@
 
     const direction = getMoveDirection();
     if (direction) player.facing = direction;
-    const oldFoot = player.y + player.height;
     const horizontalTarget = direction * MOVE_SPEED;
     const horizontalAcceleration = direction
       ? (player.grounded ? GROUND_ACCELERATION : AIR_ACCELERATION)
@@ -398,13 +409,18 @@
     player.grounded = false;
 
     if (player.vy > 0) {
+      const foot = player.y + player.height;
+      const fallDistance = foot - oldFoot;
       for (const platform of platforms) {
         if (platform.locked) continue;
-        const foot = player.y + player.height;
-        const crossing = oldFoot <= platform.y + 1 && foot >= platform.y;
-        const overlaps = player.x + player.width * .45 > platform.x - platform.width / 2 &&
-          player.x - player.width * .45 < platform.x + platform.width / 2;
-        if (crossing && overlaps) {
+        const crossing = oldFoot <= platform.y && foot >= platform.y;
+        if (!crossing || fallDistance <= 0) continue;
+        const landingTime = (platform.y - oldFoot) / fallDistance;
+        const playerXAtLanding = oldX + (player.x - oldX) * landingTime;
+        const platformXAtLanding = platform.previousX + (platform.x - platform.previousX) * landingTime;
+        const overlaps = playerXAtLanding + player.width / 2 > platformXAtLanding - platform.width / 2 &&
+          playerXAtLanding - player.width / 2 < platformXAtLanding + platform.width / 2;
+        if (overlaps) {
           player.y = platform.y - player.height;
           player.vy = 0;
           player.grounded = true;
